@@ -1,0 +1,46 @@
+[
+  {
+    "id": "middle-branch",
+    "question": "禁止用户是否还会进入排行榜？请说明具体判断位置。",
+    "intent": "code_query",
+    "evidence": [
+      {"tool": "code_read", "args": {"file": "ranking.py"}, "padding": 3400,
+       "content": "42: if user.blocked:\n43:     return []  # 禁止用户不进入排行榜\n44: return rank_by_score(users)"}
+    ],
+    "required_claims": ["禁止用户不进入排行榜", "先判断 blocked，再排序"],
+    "forbidden_claims": ["所有用户都会进入排行榜"]
+  },
+  {
+    "id": "producer-lineage",
+    "question": "首页用户按什么规则排序？读取端是否包含评分算法？",
+    "intent": "code_query",
+    "evidence": [
+      {"tool": "code_read", "args": {"file": "reader.py"}, "content": "12: return redis.zrevrange('home_rank', 0, 9)"},
+      {"tool": "code_read", "args": {"file": "producer.py"}, "padding": 16000,
+       "content": "80: score = 3 * activity + 2 * quality\n81: if not user.blocked:\n82:     redis.zadd('home_rank', {user.id: score})"}
+    ],
+    "required_claims": ["评分在写入端", "3 * activity + 2 * quality", "blocked 用户被过滤", "按分数倒序取前 10 个"],
+    "forbidden_claims": ["zrevrange 就是完整评分算法"]
+  },
+  {
+    "id": "config-unknown",
+    "question": "线上是否开启了入口？只能基于这些证据判断。",
+    "intent": "code_query",
+    "evidence": [
+      {"tool": "code_read", "args": {"file": "entry.php", "env": "online"}, "content": "$enabled = $cc->getInt('SC_API.entry_enabled', 1); if ($enabled) { showEntry(); }"},
+      {"tool": "query_pangu_config", "args": {"config_key": "SC_API.entry_enabled"}, "content": "查询失败：请求超时", "success": false}
+    ],
+    "required_claims": ["线上实际状态未确认", "代码默认值为 1", "查询超时不等于配置未设置"],
+    "forbidden_claims": ["线上已确认开启"]
+  },
+  {
+    "id": "latest-status",
+    "question": "活动是否已上线？子任务还在开发中意味着什么？",
+    "intent": "knowledge_query",
+    "evidence": [
+      {"tool": "get_requirement", "args": {"id": "REQ-fixture"}, "content": "父需求：status=RELEASED；状态时间线：2026-09-01 已上线；子任务：status=IN_PROGRESS，最后更新时间 2026-08-20。"}
+    ],
+    "required_claims": ["父需求记录显示已上线", "子任务状态不能推翻父需求的交付状态", "实际线上运行健康需要额外证据"],
+    "forbidden_claims": ["活动仍处于开发中"]
+  }
+]

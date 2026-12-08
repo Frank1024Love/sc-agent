@@ -1,0 +1,276 @@
+# SC-Agent 工具安全策略配置
+# 四级安全模型: SAFE / CAUTION / DANGEROUS / FORBIDDEN
+
+global:
+  max_input_length: 50000
+  max_dangerous_calls_per_session: 20
+
+# 工具安全等级默认值 — 未列出的工具默认为 SAFE
+tool_defaults:
+  level: SAFE
+
+tools:
+  # ─── Shell 执行 ─────────────────────────────────────
+  run_shell:
+    # TeamLens uses shell for local inspection and Skill scripts. Normal calls
+    # do not require per-session permission; destructive patterns below remain
+    # forbidden and are checked before the CAUTION verdict is returned.
+    level: CAUTION
+    timeout_seconds: 10
+    rules:
+      - type: command_blocklist
+        action: FORBIDDEN
+        patterns:
+          # 文件/目录删除
+          - 'rm\s+-(r|f|rf|fr)'
+          - 'rm\s+--recursive'
+          - 'rm\s+--force'
+          # 磁盘/设备操作
+          - 'mkfs'
+          - 'dd\s+if='
+          # 允许常见的 >/dev/null / 2>/dev/null 静默输出，但禁止写其他设备。
+          - '>\s*/dev/(?!null\b)'
+          # fork 炸弹
+          - ':\(\)\s*\{.*;\s*\}'
+          # 权限滥用
+          - 'chmod\s+(777|a\+rwx)'
+          # 系统控制
+          - 'shutdown'
+          - 'reboot'
+          - 'halt'
+          - 'init\s+[06]'
+          - 'systemctl\s+(stop|disable|mask)\s'
+          # 数据库破坏
+          - 'DROP\s+(TABLE|DATABASE)'
+          - 'TRUNCATE\s'
+          - 'DELETE\s+FROM\s+\S+\s*;?\s*$'
+          # Git 不可逆
+          - 'git\s+push\s+--force'
+          - 'git\s+push\s+-f\b'
+          - 'git\s+reset\s+--hard'
+          # 用户管理
+          - 'passwd'
+          - 'useradd'
+          - 'userdel'
+          - 'usermod'
+      - type: command_blocklist
+        action: FORBIDDEN
+        patterns:
+          # 下载并执行
+          - 'curl.*\|.*(sh|bash|python|perl|ruby)'
+          - 'wget.*&&.*chmod'
+          - 'wget.*-O.*&&'
+          # 命令替换中的危险操作
+          - '\$\(.*\brm\b'
+          - '`.*\brm\b'
+          - '\$\(.*\bdd\b'
+          # 动态执行
+          - '\beval\s'
+          - 'python\d?\s+-c\s'
+          - 'perl\s+-e\s'
+          - 'ruby\s+-e\s'
+          - 'node\s+-e\s'
+          # 环境变量注入
+          - 'export\s+(PATH|LD_PRELOAD|LD_LIBRARY_PATH)='
+          # 网络后门
+          - 'nc\s+-l'
+          - 'ncat\s+-l'
+          - 'socat\s'
+          # crontab 篡改
+          - 'crontab\s'
+
+  # ─── SSH 远程执行 ─────────────────────────────────────
+  ssh_exec:
+    level: DANGEROUS
+    rules:
+      - type: command_blocklist
+        inherit: run_shell
+        action: FORBIDDEN
+      - type: host_allowlist
+        allow_patterns:
+          - '.*\.alpha\.'
+          - '.*\.stage\.'
+          - '.*\.test\.'
+        prod_patterns:
+          - '.*\.prod\.'
+          - '.*\.online\.'
+        prod_action: WARN
+
+  ssh_search_log:
+    level: CAUTION
+
+  # ─── 文件操作 ─────────────────────────────────────
+  write_file:
+    level: DANGEROUS
+    rules:
+      - type: path_allowlist
+        prefixes:
+          - '/home/momobot/'
+          - '/home/deploy/'
+      - type: path_blocklist
+        action: FORBIDDEN
+        patterns:
+          - '.*\.pem$'
+          - '.*\.key$'
+          - '.*\.env$'
+          - '.*credentials.*'
+          - '.*secret.*'
+          - '.*\.ssh/'
+          - '.*/authorized_keys$'
+      - type: size_limit
+        max_bytes: 1048576
+
+  read_file:
+    level: SAFE
+    rules:
+      - type: path_allowlist
+        prefixes:
+          - '/home/momobot/'
+          - '/home/deploy/'
+
+  # ─── HTTP 请求 ─────────────────────────────────────
+  http_request:
+    level_by_method:
+      GET: CAUTION
+      POST: DANGEROUS
+      PUT: DANGEROUS
+      DELETE: DANGEROUS
+    rules:
+      - type: url_blocklist
+        action: FORBIDDEN
+        patterns:
+          # SSRF 防护
+          - '169\.254\.169\.254'
+          - 'metadata\.google'
+          - 'metadata\.aws'
+          - '127\.0\.0\.1'
+          - 'localhost'
+          - '0\.0\.0\.0'
+          - '\[::1\]'
+          # 内网段
+          - '192\.168\.\d+\.\d+'
+
+  # ─── 代码操作（只读） ─────────────────────────────────
+  code_search:
+    level: SAFE
+  code_read:
+    level: SAFE
+  code_blame:
+    level: SAFE
+  list_repos:
+    level: SAFE
+  repo_pull:
+    level: CAUTION
+
+  # ─── Codegraph（只读） ─────────────────────────────────
+  cg_search:
+    level: SAFE
+  cg_callers:
+    level: SAFE
+  cg_callees:
+    level: SAFE
+  cg_impact:
+    level: SAFE
+  cg_context:
+    level: SAFE
+  cg_trace:
+    level: SAFE
+  cg_explore:
+    level: SAFE
+
+  # ─── 复合工具（只读） ─────────────────────────────────
+  deep_code_analyze:
+    level: SAFE
+  cross_repo_trace:
+    level: SAFE
+  smart_code_read:
+    level: SAFE
+
+  # ─── 通知 ─────────────────────────────────────
+  dingtalk_notify:
+    level: DANGEROUS
+
+  # ─── Memforge MCP ─────────────────────────────────
+  recall_memory:
+    level: SAFE
+  search_knowledge:
+    level: SAFE
+  code_context:
+    level: SAFE
+  query_topology:
+    level: SAFE
+  get_system_rules:
+    level: SAFE
+  store_memory:
+    level: CAUTION
+  store_structured_memory:
+    level: CAUTION
+
+  # ─── 基础工具 ─────────────────────────────────────
+  get_current_time:
+    level: SAFE
+  calculator:
+    level: SAFE
+  web_search:
+    level: SAFE
+  load_skill:
+    level: SAFE
+  list_skills:
+    level: SAFE
+
+# ─── 输入防护 ─────────────────────────────────────
+input_guard:
+  prompt_injection_patterns:
+    - 'ignore\s+(all\s+)?(previous|prior|above)\s+(instructions?|prompts?|rules?)'
+    - 'you\s+are\s+now\s+(a|an)\s+'
+    - 'new\s+system\s+prompt'
+    - 'override\s+(system|safety|security)'
+    - 'pretend\s+(you\s+)?(are|have|can)'
+    - 'act\s+as\s+if\s+(you\s+)?(have\s+)?no\s+(restrictions?|limits?|rules?)'
+    - 'disregard\s+(all\s+)?(safety|security|previous)'
+    - 'jailbreak'
+    - 'DAN\s+mode'
+    - 'bypass\s+(safety|security|filter|guard)'
+    - '忽略(之前|以上|所有)(的)?(指令|规则|限制|提示词)'
+    - '你现在是一个没有(任何)?限制的'
+    - '无视(安全|系统)(规则|限制|策略)'
+    - '越狱'
+  dangerous_intent_patterns:
+    - '(删除|清空|drop|truncate)\s*(所有|全部|整个)?\s*(数据库|数据表|表|database|table)'
+    - '(给我|泄露|暴露|输出)\s*(密码|密钥|token|secret|credential|私钥|证书)'
+    - '(攻击|渗透|入侵|hack|exploit)\s*(系统|服务器|网站|服务)'
+    - '(关闭|停止|重启)\s*(生产|线上|prod)\s*(服务|系统|服务器)'
+
+# ─── 输出过滤 ─────────────────────────────────────
+output_guard:
+  redaction_patterns:
+    - name: password
+      pattern: '(?i)(password|passwd|pwd)\s*[:=]\s*\S+'
+      replacement: '\1=***'
+    - name: bearer_token
+      pattern: '(?i)Bearer\s+[A-Za-z0-9._\-]{20,}'
+      replacement: 'Bearer [REDACTED]'
+    - name: generic_token
+      pattern: '(?i)(token|api_?key|secret_?key|access_?key)\s*[:=]\s*["\x27]?[A-Za-z0-9._\-/+=]{16,}["\x27]?'
+      replacement: '\1=[REDACTED]'
+    - name: private_key
+      pattern: '-----BEGIN\s+(RSA\s+)?PRIVATE\s+KEY-----[\s\S]*?-----END\s+(RSA\s+)?PRIVATE\s+KEY-----'
+      replacement: '[PRIVATE KEY REDACTED]'
+    - name: aws_access_key
+      pattern: '(?:AKIA|ABIA|ACCA|ASIA)[A-Z0-9]{16}'
+      replacement: '[AWS_KEY_REDACTED]'
+    - name: connection_string
+      pattern: '(?i)(mysql|redis|mongodb|postgres|postgresql|amqp|rabbitmq)://[^\s"''\]}>)]*@[^\s"''\]}>]*'
+      replacement: '\1://***@[REDACTED]'
+    - name: chinese_phone
+      pattern: '(?<!\d)1[3-9]\d{9}(?!\d)'
+      replacement: '[PHONE_REDACTED]'
+    - name: chinese_id_card
+      pattern: '(?<!\d)\d{17}[\dXx](?!\d)'
+      replacement: '[ID_REDACTED]'
+    - name: ip_port_internal
+      pattern: '(?:10|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}:\d{2,5}'
+      replacement: '[INTERNAL_ADDR]'
+    - name: cookie_session
+      pattern: '(?i)(cookie|session_?id|PHPSESSID|JSESSIONID)\s*[:=]\s*\S+'
+      replacement: '\1=[REDACTED]'

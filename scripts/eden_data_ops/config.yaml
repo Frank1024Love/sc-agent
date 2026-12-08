@@ -1,0 +1,235 @@
+# SoulChill 数据运营监控配置
+
+eden:
+  api_key: "sk-3pEo7GnWYMEvDfgKTDRRIA"
+  base_url: "http://eden-mcp-v2.mcp-infai.momo.com/"
+  timeout: 120
+
+dingtalk:
+  # 测试群 token: 54da753900f49e9a3cb3b3fe460a1612c262099230da7251ec25f6aac1bc3a12
+  token: "adb00a17d2d105aeae8b358413406fcd094f0dfb6631bc0b1129dfcccd42ae29"
+  secret: "SEC_PLACEHOLDER"
+
+# LLM 分析配置（MoAI 网关，OpenAI 兼容）
+llm:
+  base_url: "http://api-moai.momo.com/api/v1"
+  api_key: "04ad79d5b94ac41df8203415b6c7ed585d550b858c5a1536"
+  model: "alibaba_alt_1/deepseek-v4-flash-0731"
+  max_tokens: 4096
+
+# 分析模式：llm（LLM智能分析）/ rules（规则检测，作为 fallback）
+analysis_mode: "llm"
+
+# 规则检测阈值（analysis_mode=rules 或 LLM 降级时使用）
+thresholds:
+  daily_change_pct: 20
+  weekly_change_pct: 15
+  trend_decline_days: 3
+  zero_value_alert: true
+
+# 节假日相关国家（用于排除节假日波动）
+holiday_countries: ["CN", "TR", "EG", "SA"]
+
+# 变更上下文收集（Hubble + 盘古）
+context:
+  enabled: true
+  hours: 48                    # 查询最近 N 小时的变更和报警
+  env: "AWS"                   # Hubble 环境标识
+  pangu_cluster: "overseas"    # 盘古集群（overseas=新加坡生产）
+  appkeys:                     # 监控变更的核心 appKey 列表
+    - "momo.live.fproject.api.fproject-api"      # PHP 主 API
+    - "momo.ibt.soulchill.base.room-service"     # 房间服务
+    - "momo.ibt.soulchill.api.room-web"          # 房间 Web
+    - "momo.ibt.soulchill.api.user-web"          # 用户 Web
+    - "momo.ibt.soulchill.base.user-service"     # 用户服务
+    - "momo.ibt.soulchill.api.ext"               # PHP 扩展 API
+    - "momo.ibt.soulchill.api.pay"               # 支付 API
+    - "momo.ibt.soulchill.api.core"              # 核心 API
+  pangu_appkeys:               # 查询盘古配置变更的 appKey
+    - "momo.live.fproject.api.fproject-api"       # 公共 appKey（大部分配置在此）
+
+# appKey → 仓库路径映射（代码溯源用）
+# 本地开发用 /Users/momo/dev/xxx，服务器用 /home/momobot/repos/xxx
+repo_paths:
+  "fproject-api": "/Users/momo/dev/fproject-api"
+  "room-service": "/Users/momo/dev/room-service"
+  "room-web": "/Users/momo/dev/room-web"
+  "user-web": "/Users/momo/dev/user-web"
+  "user-service": "/Users/momo/dev/user-service"
+
+# 默认查询天数（45 天覆盖月同比 + 周同比）
+default_days: 45
+
+# 年同比：额外查询去年同期数据
+yoy_enabled: true
+yoy_days: 7            # 去年同期查询天数
+
+# ──────────────────────────────────────────────────────────
+# 报表清单
+# ──────────────────────────────────────────────────────────
+# dimensions:
+#   - field: 筛选字段英文名
+#     values: [值1, 值2]       # 按此字段逐个查询
+#   - 或 "auto" 表示运行时自动发现维度
+#
+# alert_fields:
+#   - "all"  表示监控所有数值字段
+#   - [field1, field2, ...] 表示只监控指定字段
+# ──────────────────────────────────────────────────────────
+
+reports:
+
+  # ── 整体报表 ──
+  - name: core_report
+    label: 核心功能日报表
+    dimensions:
+      - field: region
+        values: [ar, tr]
+      - field: os
+        values: [ios, android]
+    alert_fields: all
+
+  - name: al_soulchill_user_action_behavior_detail_di
+    label: 日留存报表
+    dimensions:
+      - field: region
+        values: [ar, tr]
+      - field: os
+        values: [ios, android]
+    alert_fields: [uv, or_uv, or_rate, retain1, retain6, retain13, retain29, retain59]
+
+  # ── 营收数据 ──
+  - name: sc_consumer
+    label: 充值报表
+    dimensions:
+      - field: region
+        values: [ar, tr]
+      - field: os
+        values: [ios, android]
+    alert_fields: all
+
+  - name: rl_sc_consumer
+    label: 消费报表
+    dimensions:
+      - field: region
+        values: [ar, tr]
+      - field: os
+        values: [ios, android]
+    alert_fields: all
+
+  - name: rl_app_sc_send_gift_di
+    label: 送礼报表
+    dimensions:
+      - field: region
+        values: [ar, tr]
+    alert_fields: all
+
+  - name: rl_app_sc_crystal_price_change_di
+    label: 水晶单价
+    dimensions: []
+    alert_fields: all
+
+  - name: rl_app_sc_gold_produce_summary_di
+    label: 金币报表
+    dimensions:
+      - field: region
+        values: [ar, tr]
+    alert_fields: all
+
+  # ── 用户数据 ──
+  - name: rl_app_sc_new_user_pay_summary_di
+    label: 新付费用户核心数据
+    dimensions:
+      - field: region
+        values: [ar, tr]
+      - field: os
+        values: [ios, android]
+    alert_fields: all
+
+  - name: rl_app_sc_recharge_funnel_detail_di
+    label: 充值全链路漏斗
+    dimensions:
+      - field: region
+        values: [ar, tr]
+      - field: os
+        values: [ios, android]
+    alert_fields: all
+
+  - name: rl_app_sc_user_log_on_di
+    label: 用户登录选择
+    dimensions:
+      - field: region
+        values: [ar, tr]
+      - field: os
+        values: [ios, android]
+    alert_fields: all
+
+  - name: rl_app_sc_push_monitor_di
+    label: push报表
+    dimensions:
+      - field: region
+        values: [ar, tr]
+    alert_fields: all
+
+  # ── 主播数据 ──
+  - name: rl_app_sc_anchor_summary_month_v2_di_voice
+    label: 语音房主播月报表
+    frequency: monthly
+    dimensions:
+      - field: region
+        values: [ar, tr]
+    alert_fields: all
+
+  - name: rl_app_sc_anchor_summary_month_v2_di
+    label: 视频房主播月报表
+    frequency: monthly
+    dimensions:
+      - field: region
+        values: [ar, tr]
+    alert_fields: all
+
+  # ── 币商数据 ──
+  - name: rl_app_sc_dealer_self_charge_summary_di
+    label: 币商自充值日表
+    dimensions: []
+    alert_fields: all
+
+  - name: rl_app_sc_dealer_recharge_today_summary_di
+    label: 币商充值下发按日
+    dimensions: []
+    alert_fields: all
+
+  # ── 房间 & 游戏 ──
+  - name: probability_gameplay_comprehensive_repor
+    label: 游戏综合报表
+    dimensions:
+      - field: region
+        values: [ar, tr]
+    alert_fields: all
+
+  - name: al_oversea_sc_user_in_room_di
+    label: 进房用户报表
+    dimensions:
+      - field: region
+        values: [ar, tr]
+    alert_fields: all
+
+  - name: rl_app_sc_new_room_summary_di
+    label: 房间报表
+    dimensions:
+      - field: region
+        values: [ar, tr]
+    alert_fields: all
+
+  - name: ml_app_sc_game_users_di
+    label: 游戏用户报表
+    dimensions:
+      - field: region
+        values: [ar, tr]
+    alert_fields: all
+
+  # ── 财务数据 ──
+  - name: sc_free_recharge_monitor
+    label: 免费下发成本监控
+    dimensions: auto
+    alert_fields: all

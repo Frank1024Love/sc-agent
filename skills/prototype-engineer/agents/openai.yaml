@@ -1,0 +1,4 @@
+interface:
+  display_name: "原型工程师"
+  short_description: "Turn PRDs into review-ready interactive product prototypes"
+  default_prompt: "Use $prototype-engineer to turn the confirmed PRD into a review-ready interactive prototype."

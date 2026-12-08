@@ -1,0 +1,9 @@
+# 服务器环境覆盖配置（合并到 config.yaml 之上）
+# 仅覆盖与本地不同的路径
+
+repo_paths:
+  "fproject-api": "/home/momobot/repos/fproject-api"
+  "room-service": "/home/momobot/repos/soulchill/room-service"
+  "room-web": "/home/momobot/repos/soulchill/room-web"
+  "user-web": "/home/momobot/repos/soulchill/user-web"
+  "user-service": "/home/momobot/repos/soulchill/user-service"
