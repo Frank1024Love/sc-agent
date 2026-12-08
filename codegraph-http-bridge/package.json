@@ -1,0 +1,16 @@
+{
+  "name": "codegraph-http-bridge",
+  "version": "1.0.0",
+  "description": "HTTP bridge for codegraph MCP server - exposes codegraph as a Streamable HTTP MCP service for team sharing",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
